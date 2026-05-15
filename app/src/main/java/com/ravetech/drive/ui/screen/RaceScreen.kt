@@ -1,5 +1,7 @@
 package com.ravetech.drive.ui.screen
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +33,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -277,7 +281,15 @@ fun StripCanvas(
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
             )
 
-            // Split lines + labels
+            // Split lines + labels + split times
+            val splitTimes = mapOf(
+                "60ft" to telemetry.split60ft,
+                "330ft" to telemetry.split330ft,
+                "660ft" to telemetry.split660ft,
+                "1000ft" to telemetry.split1000ft,
+                "Finish" to telemetry.split1320ft
+            )
+            // Draw split lines in DrawScope
             SPLIT_POSITIONS.forEach { (label, _, pct) ->
                 val y = (h * pct).toFloat()
                 drawLine(
@@ -286,6 +298,36 @@ fun StripCanvas(
                     end = Offset(stripRight + 8f, y),
                     strokeWidth = if (label == "Finish") 2f else 1f
                 )
+            }
+            // Draw text labels + split times via nativeCanvas
+            drawIntoCanvas { canvas ->
+                val labelPaint = Paint().apply {
+                    color = cyanColor.copy(alpha = 0.7f).toArgb()
+                    textSize = 24f
+                    typeface = Typeface.MONOSPACE
+                    isAntiAlias = true
+                }
+                val timePaint = Paint().apply {
+                    color = cyanColor.toArgb()
+                    textSize = 24f
+                    typeface = Typeface.MONOSPACE
+                    isAntiAlias = true
+                    textAlign = Paint.Align.RIGHT
+                }
+                SPLIT_POSITIONS.forEach { (label, _, pct) ->
+                    val y = (h * pct).toFloat()
+                    // label on the left of strip
+                    canvas.nativeCanvas.drawText(label, 4f, y - 4f, labelPaint)
+                    // time on the right of strip (if split has fired)
+                    splitTimes[label]?.let { t ->
+                        canvas.nativeCanvas.drawText(
+                            String.format("%.3fs", t),
+                            w - 4f,
+                            y - 4f,
+                            timePaint
+                        )
+                    }
+                }
             }
 
             // Red launch zone at bottom
@@ -524,7 +566,7 @@ private fun SplitCard(
         Spacer(Modifier.height(2.dp))
         Text(
             text = value?.let {
-                if (isTrapSpeed) String.format("%.0f", it) else String.format("%.3f", it)
+                if (isTrapSpeed) String.format("%.0f kph", it) else String.format("%.3fs", it)
             } ?: "—",
             color = if (isActive) Cyan else TextPrimary,
             fontSize = 13.sp,
@@ -550,7 +592,7 @@ private fun BenchmarkCard(
         Text(label, color = TextMuted, fontSize = 9.sp)
         Spacer(Modifier.height(2.dp))
         Text(
-            text = value?.let { String.format("%.2f", it) } ?: "—",
+            text = value?.let { String.format("%.2fs", it) } ?: "—",
             color = Amber,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
